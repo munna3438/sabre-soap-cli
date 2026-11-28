@@ -1,17 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
 
-	"sabre-monitor/license"
 	"sabre-monitor/sabre"
 )
 
 func main() {
-	lic := license.New()
-
 	cfg := LoadConfig()
 
 	sabreCfg := &sabre.Config{
@@ -35,20 +33,6 @@ func main() {
 	}
 
 	for {
-		if !lic.HasValid() {
-			fmt.Print("Verify urfave-cli version code : ")
-			kline, ok2 := li.readLine()
-			if !ok2 {
-				os.Exit(0)
-			}
-			lic.Activate(kline)
-			if lic.HasValid() {
-				continue
-			}
-			fmt.Println("Something is wrong, try again.")
-			continue
-		}
-
 		in := promptBookingInput(li)
 		fmt.Println()
 
@@ -65,10 +49,15 @@ func main() {
 
 		fmt.Printf("Monitoring for booking class in background...\n")
 
+		keepCtx, keepCancel := context.WithCancel(context.Background())
+		initialFlightCommand := buildFlightCommand(in.From, in.To, in.SearchingDate)
+		go keepAliveLoop(keepCtx, sabreCfg, session, initialFlightCommand, cfg.SabrePollMinutes)
+
 		held := false
 		for {
 			found, foundClass, foundDate, tripType, seatsAvailable := waitForClass(cfg, sabreCfg, in, session, li)
 			if !found {
+				keepCancel()
 				restart := postCancelMenu(sabreCfg, session, li)
 				if restart {
 					break
@@ -108,6 +97,8 @@ func main() {
 				fmt.Printf("[clear] ERROR sending 'I': %s\n", err)
 			}
 		}
+
+		keepCancel()
 
 		if !held {
 			continue
