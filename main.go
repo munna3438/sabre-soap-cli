@@ -1,12 +1,49 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"strings"
 
 	"sabre-monitor/sabre"
 )
+
+// init configures a pure-Go DNS resolver that bypasses /etc/resolv.conf.
+// This is required on Android/Termux where /etc/resolv.conf often points to
+// a local loopback address ([::1]:53 / 127.0.0.1:53) with no DNS server
+// running, causing "lookup ... on [::1]:53: read: connection refused".
+// With PreferGo: true and explicit upstream servers (8.8.8.8:53, then
+// 1.1.1.1:53 fallback) over UDP, DNS lookups work natively without cgo.
+func init() {
+	net.DefaultResolver = &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+			d := net.Dialer{}
+			var lastErr error
+			for _, server := range []string{"8.8.8.8:53", "1.1.1.1:53"} {
+				conn, err := d.DialContext(ctx, "udp", server)
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+			}
+			return nil, lastErr
+		},
+	}
+
+	// Ensure the default HTTP transport (used by http.Post, http.PostForm,
+	// and any http.Client without a custom Transport) dials through the
+	// configured resolver instead of the system resolver.
+	if tr, ok := http.DefaultTransport.(*http.Transport); ok && tr.DialContext == nil {
+		tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+			d := net.Dialer{Resolver: net.DefaultResolver}
+			return d.DialContext(ctx, network, address)
+		}
+	}
+}
 
 func main() {
 	cfg := LoadConfig()

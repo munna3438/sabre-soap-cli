@@ -56,17 +56,44 @@ Branches: work is done on `dev_munna` (current).
 - (Defined but unused/legacy: `MYSEARCH_API_URL`, `MYSEARCH_POLL_INTERVAL`, `SABRE_RETRY_MINUTES`)
 
 ## Build & Test
+### Windows
 ```powershell
-# Build (Windows)
+# Build
 .\build.bat
 
-# Or directly (Go at C:\Program Files\Go\bin\go.exe)
+# Or directly
 & "C:\Program Files\Go\bin\go.exe" build -o sabre-monitor.exe -ldflags="-s -w" .
+```
 
-# Tests
+### Linux (amd64 / arm64)
+```bash
+# Build
+chmod +x build.sh
+./build.sh
+
+# Or directly
+go build -o sabre-monitor -ldflags="-s -w" .
+./sabre-monitor
+```
+
+### Termux (Android)
+```bash
+pkg update && pkg install golang git
+git clone <repo>
+cd sabre-monitor
+chmod +x build.sh
+./build.sh
+./sabre-monitor
+```
+Termux phones are usually `aarch64` (arm64). To cross-compile from a Linux desktop for Termux:
+```bash
+GOOS=linux GOARCH=arm64 go build -o sabre-monitor -ldflags="-s -w" .
+```
+Then copy the `sabre-monitor` binary to your phone and run it in Termux.
+
+### Tests (all platforms)
+```bash
 go test ./...
-
-# Format
 gofmt -w .
 ```
 
